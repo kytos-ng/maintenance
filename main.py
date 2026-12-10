@@ -119,6 +119,8 @@ class Main(KytosNApp):
             raise HTTPException(400, detail=f"{err}") from err
         except ValueError as err:
             raise HTTPException(400, detail=f"{err}") from err
+        except OverflowError as err:
+            raise HTTPException(400, detail=f"Date out of range: {err}") from err
         return JSONResponse({"mw_id": maintenance.id}, status_code=201)
 
     @rest("/v1/{mw_id}", methods=["PATCH"])
@@ -149,7 +151,10 @@ class Main(KytosNApp):
             raise HTTPException(400, detail=msg) from err
         if new_maintenance.id != old_maintenance.id:
             raise HTTPException(400, detail="Updated id must match old id")
-        self.scheduler.update(new_maintenance)
+        try:
+            self.scheduler.update(new_maintenance)
+        except OverflowError as err:
+            raise HTTPException(400, detail=f"Date out of range: {err}") from err
         return JSONResponse({"response": f"Maintenance {mw_id} updated"})
 
     @rest("/v1/{mw_id}", methods=["DELETE"])
@@ -206,7 +211,12 @@ class Main(KytosNApp):
             raise HTTPException(
                 400, detail=f"Maintenance window {mw_id} has already finished"
             )
-        maintenance_end = maintenance.end + timedelta(**data)
+        try:
+            maintenance_end = maintenance.end + timedelta(**data)
+        except OverflowError as err:
+            raise HTTPException(
+                400, detail=f"Extended end out of range: {err}"
+            ) from err
         new_maintenance = maintenance.copy(update={"end": maintenance_end})
 
         self.scheduler.update(new_maintenance)
