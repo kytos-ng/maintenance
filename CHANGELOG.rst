@@ -6,6 +6,10 @@ All notable changes to the Maintenance NApp will be documented in this file.
 [UNRELEASED] - Under development
 ********************************
 
+Fixed
+=====
+- Fixed ``OverflowError`` when creating, updating or extending a maintenance window with a date or duration past ``9999-12-31T23:59:59`` UTC; the request is now rejected with ``400``.
+
 [2025.2.0] - 2026-02-02
 ***********************
 
