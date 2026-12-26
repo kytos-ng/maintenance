@@ -171,7 +171,10 @@ paths:
             type: string
           description: Maintenance window ID
       requestBody:
-        description: Minutes to extend the maintenance
+        description: >-
+          Time to extend the maintenance by. The new end must not be later
+          than 9999-12-31T23:59:59 UTC, otherwise the request is rejected
+          with 400, so a window without an end cannot be extended.
         required: true
         content:
           application/json:
@@ -277,9 +280,17 @@ components:
         start:
           type: string
           format: date-time
+          description: >-
+            The latest supported date is 9999-12-31T23:59:59 UTC. A date
+            later than that once converted to UTC is rejected with 400.
         end:
           type: string
           format: date-time
+          description: >-
+            The latest supported date is 9999-12-31T23:59:59 UTC. A date
+            later than that once converted to UTC is rejected with 400.
+            Without an end, the window has no end time and cannot be
+            extended.
         switches:
           type: array
           items:

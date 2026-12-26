@@ -842,3 +842,67 @@ class TestMain:
         assert current_data["description"] == "Maintenance with id 1235 not found"
         self.scheduler.get_maintenance.assert_called_once_with("1235")
         self.scheduler.update.assert_not_called()
+
+    async def test_create_mw_date_out_of_range(self):
+        """Test a date that overflows when converted to UTC returns 400."""
+        self.napp.controller.loop = asyncio.get_running_loop()
+        self.scheduler.add.side_effect = OverflowError("date value out of range")
+        payload = {
+            "start": "9999-12-31T23:00:00-1000",
+            "switches": ["00:00:00:00:00:00:00:01"],
+            "ignore_no_exists": True,
+        }
+        response = await self.api.post(self.base_endpoint, json=payload)
+        assert response.status_code == 400
+        assert response.json()["description"] == (
+            "Date out of range: date value out of range"
+        )
+
+    async def test_update_mw_date_out_of_range(self):
+        """Test an updated date that overflows when stored returns 400."""
+        self.napp.controller.loop = asyncio.get_running_loop()
+        start = datetime.now(pytz.utc) + timedelta(days=1)
+        self.scheduler.get_maintenance.return_value = MW.model_construct(
+            id="1234",
+            start=start.replace(microsecond=0),
+            end=(start + timedelta(hours=2)).replace(microsecond=0),
+            switches=["00:00:00:00:00:00:00:01"],
+            status="pending",
+        )
+        self.scheduler.update.side_effect = OverflowError("date value out of range")
+        url = f"{self.base_endpoint}/1234"
+        payload = {"end": "9999-12-31T23:00:00-1000"}
+        response = await self.api.patch(url, json=payload)
+        assert response.status_code == 400
+        assert response.json()["description"] == (
+            "Date out of range: date value out of range"
+        )
+
+    @pytest.mark.parametrize(
+        "end_delta,payload",
+        [
+            (None, {"minutes": 1}),
+            (timedelta(hours=2), {"days": 2912127}),
+            (timedelta(hours=2), {"minutes": 10**15}),
+        ],
+    )
+    async def test_extend_out_of_range(self, end_delta, payload):
+        """Test an extension past the latest supported date returns 400."""
+        self.napp.controller.loop = asyncio.get_running_loop()
+        start = datetime.now(pytz.utc) - timedelta(hours=1)
+        if end_delta is None:
+            end = MW.model_fields["end"].get_default()
+        else:
+            end = start + end_delta
+        self.scheduler.get_maintenance.return_value = MW.model_construct(
+            id="1234",
+            start=start,
+            end=end,
+            switches=["00:00:00:00:00:00:00:01"],
+            status="running",
+        )
+        url = f"{self.base_endpoint}/1234/extend"
+        response = await self.api.patch(url, json=payload)
+        assert response.status_code == 400
+        assert response.json()["description"].startswith("Extended end out of range")
+        self.scheduler.update.assert_not_called()
